@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Kaarten</title>
 <meta name="description" content="Kaartvergelijker voor België, Luxemburg, Noord-Frankrijk en Noordrijn-Westfalen: schuif tussen luchtfoto's van nu, stafkaarten van rond 1940, Amerikaanse legerkaarten van 1943, oude luchtfoto's en LiDAR.">
 <meta name="theme-color" content="#262f1e">
@@ -18,6 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
+html,body,button,.ui{touch-action:manipulation;-webkit-text-size-adjust:100%}
 /* VOICE: veldkaart, rustig en stevig — gereedschap voor buiten, met koude vingers.
    IDEA: een opgevouwen legerkaart in een olijfgroene kaarthoes; de schuif is de vouw.
    PICTURE: de kaart zelf, schermvullend; de schuiflijn met oranje knop is het enige accent.
@@ -181,6 +182,13 @@ table.cov th{font:700 15px/1.1 var(--cond);color:var(--olive)}
   <div class="toast" id="toast" role="status"><span id="toastText"></span><button id="toastBtn" hidden></button></div>
 </div>
 
+<script>
+/* Geen paginazoom op iPhone: dubbeltikken op knoppen en knijpen buiten de kaart */
+['gesturestart','gesturechange','gestureend'].forEach(e=>document.addEventListener(e,ev=>ev.preventDefault()));
+let lastTouchEnd=0;
+document.addEventListener('touchend',ev=>{const n=Date.now();if(n-lastTouchEnd<350&&!ev.target.closest('#map'))ev.preventDefault();lastTouchEnd=n},{passive:false});
+document.addEventListener('dblclick',ev=>{if(!ev.target.closest('#map'))ev.preventDefault()});
+</script>
 <script src="lib/leaflet.js"></script>
 <script src="lib/allmaps-leaflet.js"></script>
 <script src="lib/data.js"></script>
