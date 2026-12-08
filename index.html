@@ -303,7 +303,7 @@ function rdTile(src,bb,W,j,cb){
   const L=Math.max(0,Math.min(11,Math.ceil(Math.log2(RD_R0/target)))),res=RD_R0/Math.pow(2,L),ts=res*256;
   let c0=1e9,c1=-1e9,r0=1e9,r1=-1e9;
   for(let i=0;i<N*N;i++){const c=Math.floor((rx[i]-RD_O[0])/ts),r=Math.floor((RD_O[1]-ry[i])/ts);c0=Math.min(c0,c);c1=Math.max(c1,c);r0=Math.min(r0,r);r1=Math.max(r1,r)}
-  if((c1-c0+1)*(r1-r0+1)>16){cb();return}
+  if((c1-c0+1)*(r1-r0+1)>64){cb();return}
   for(let i=0;i<N*N;i++){sx[i]=(rx[i]-RD_O[0])/res-c0*256;sy[i]=(RD_O[1]-ry[i])/res-r0*256}
   const sc=document.createElement('canvas');sc.width=(c1-c0+1)*256;sc.height=(r1-r0+1)*256;const sctx=sc.getContext('2d',{willReadFrequently:true});
   let left=(c1-c0+1)*(r1-r0+1),any=false;
