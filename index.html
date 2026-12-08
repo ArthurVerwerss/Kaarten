@@ -218,7 +218,8 @@ const SOURCES={
             {r:'LU',k:'xyz',u:LUW('ortho_1967','jpeg'),max:19},
             {r:'VL',k:'xyz',u:VLW('OKZ','okzpan71vl'),max:19},
             Object.assign({r:'WAL'},SPW('IMAGERIE/ORTHO_1971')) ],
-  foto:[ {r:'FR',k:'xyz',u:IGN('ORTHOIMAGERY.ORTHOPHOTOS','image/jpeg'),max:19},
+  foto:[ {r:'NL',k:'xyz',u:'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0?request=GetTile&service=WMTS&version=1.0.0&layer=Actueel_orthoHR&style=default&tilematrixset=EPSG:3857&tilematrix=EPSG:3857:{z}&tilerow={y}&tilecol={x}&format=image/jpeg',max:19},
+         {r:'FR',k:'xyz',u:IGN('ORTHOIMAGERY.ORTHOPHOTOS','image/jpeg'),max:19},
          Object.assign({r:'NRW'},NRW('wms_nw_dop','nw_dop_rgb')),
          {r:'LU',k:'xyz',u:LUW('ortho_latest','jpeg'),max:20},
          {r:'VL',k:'xyz',u:VLW('OMWRGBMRVL','omwrgbmrvl'),max:20},
@@ -576,14 +577,14 @@ map.on('locationerror',e=>{tracking=false;follow=false;gpsUI();
 /* ---------- uitleg ---------- */
 $('btnInfo').onclick=()=>openSheet(
   '<h2>Kaarten</h2>'+
-  '<p>Leg twee kaarten over elkaar en zie wat er veranderd is: spoorlijnen en haltes die verdwenen zijn, akkers die nu bos zijn, oude paden en boerderijtjes. Werkt in België, Luxemburg, Noord-Frankrijk en Noordrijn-Westfalen.</p>'+
+  '<p>Leg twee kaarten over elkaar en zie wat er veranderd is: spoorlijnen en haltes die verdwenen zijn, akkers die nu bos zijn, oude paden en boerderijtjes. Werkt in België, Luxemburg, Noord-Frankrijk en Noordrijn-Westfalen; voor Nederland alleen de kaart van 1940 en de luchtfoto van nu.</p>'+
   '<h3>Zo werkt het</h3><p><b>Schuif</b>: sleep het oranje rondje opzij. <b>Vervaag</b>: de bovenste kaart wordt doorzichtig. Tik op een kaartnaam onderin om te wisselen. Tik ergens op de kaart voor het rasterpunt van 1943, de GPS-coördinaten en een route erheen in Google Maps. Met + en − zoom je in en uit.</p>'+
-  '<h3>Welke kaart waar</h3><table class="cov"><tr><th></th><th>BE</th><th>LU</th><th>N-FR</th><th>NRW</th></tr>'+
-  '<tr><td>Legerkaart 1943</td><td>bijna alles¹</td><td>zuiden</td><td>tot Reims</td><td>—</td></tr>'+
-  '<tr><td>Kaart ±1940</td><td>1939</td><td>1944</td><td>±1950</td><td>1936–45</td></tr>'+
-  '<tr><td>Luchtfoto 1950–71</td><td>1971</td><td>1967</td><td>1950–65</td><td>—</td></tr>'+
-  '<tr><td>Nu · luchtfoto</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>'+
-  '<tr><td>LiDAR</td><td>✓</td><td>✓²</td><td>✓</td><td>✓</td></tr></table>'+
+  '<h3>Welke kaart waar</h3><table class="cov"><tr><th></th><th>BE</th><th>LU</th><th>N-FR</th><th>NRW</th><th>NL</th></tr>'+
+  '<tr><td>Legerkaart 1943</td><td>bijna alles¹</td><td>zuiden</td><td>tot Reims</td><td>—</td><td>Z-Limburg</td></tr>'+
+  '<tr><td>Kaart ±1940</td><td>1939</td><td>1944</td><td>±1950</td><td>1936–45</td><td>1940</td></tr>'+
+  '<tr><td>Luchtfoto 1950–71</td><td>1971</td><td>1967</td><td>1950–65</td><td>—</td><td>—</td></tr>'+
+  '<tr><td>Nu · luchtfoto</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>'+
+  '<tr><td>LiDAR</td><td>✓</td><td>✓²</td><td>✓</td><td>✓</td><td>—</td></tr></table>'+
   '<p class="muted">¹ De bladen Sint-Hubert, Houffalize, Wiltz en Hasselt ontbreken. ² In Luxemburg als gekleurde hoogtekaart.</p>'+
   '<h3>Nauwkeurigheid</h3><p>De legerkaarten zijn met hun eigen kilometerraster op de juiste plek gelegd en nagemeten tegen kaarten uit 1939 en 1950. Elk blad heeft daarna nog een eigen correctie gekregen. Meestal klopt het op 10 à 20 meter; in Brussel, Luik, Luxemburg, Maastricht en een paar andere bladen kon dat niet gemeten worden en kan het tot zo’n 50 à 100 meter afwijken.</p>'+
   '<h3>Bronnen</h3><p class="muted">Legerkaarten: Army Map Service / War Office, GSGS 4040, Princeton University Library. België: NGI (Cartesius 1939, CartoWeb), Service public de Wallonie, Digitaal Vlaanderen. Frankrijk: IGN (SCAN 50 1950, BD ORTHO, LiDAR HD). Luxemburg: Administration du cadastre et de la topographie. Duitsland: Geobasis NRW. Frankrijk ook IGN Plan IGN. Kaart en plaatsnamen elders: Esri (World Topographic Map, World Boundaries and Places).</p>'+
