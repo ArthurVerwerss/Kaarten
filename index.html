@@ -209,7 +209,9 @@ const LUW=(layer,ext)=>'https://wmts1.geoportail.lu/opendata/wmts/'+layer+'/GLOB
 const SPW=svc=>({k:'arcgis',u:'https://geoservices.wallonie.be/arcgis/rest/services/'+svc+'/MapServer/export'});
 const NRW=(svc,layer)=>({k:'wms',u:'https://www.wms.nrw.de/geobasis/'+svc,l:layer});
 const SOURCES={
-  y1940:[ {r:'FR',k:'xyz',u:IGN('GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950','image/jpeg'),max:15},
+  y1940:[ {r:'NL',k:'rd',u:'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1940/MapServer/tile/{l}/{y}/{x}'},
+          {r:'LU',k:'xyz',u:'https://wmts1.geoportail.lu/mapproxy_4_v3/wmts/TOPO_CARTES_1944/GLOBAL_WEBMERCATOR_4_V3/{z}/{x}/{y}.png',max:18},
+          {r:'FR',k:'xyz',u:IGN('GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950','image/jpeg'),max:15},
           Object.assign({r:'NRW'},NRW('wms_nw_tk25_1936-1945','nw_tk25_1936-1945')),
           {r:'BE',k:'wms',u:'https://wms.ngi.be/inspire/cartesius/service',l:'map1939'} ],
   oudfoto:[ {r:'FR',k:'xyz',u:IGN('ORTHOIMAGERY.ORTHOPHOTOS.1950-1965','image/png','BDORTHOHISTORIQUE'),max:18},
@@ -232,7 +234,7 @@ const SOURCES={
 };
 const LAYERS={
   y1943:{name:'1943 legerkaart',desc:'Amerikaanse stafkaarten 1:50.000, 82 bladen: België, Noord-Frankrijk, Luxemburg, Maastricht. Ontbreekt: Sint-Hubert, Houffalize, Wiltz, Hasselt en Duitsland.',sw:'linear-gradient(135deg,#f3ead2 55%,#7fbf7a 55%)'},
-  y1940:{name:'Kaart ±1940',desc:'België 1939 (NGI), Noord-Frankrijk ±1950 (IGN), Noordrijn-Westfalen 1936–1945. Luxemburg: niet beschikbaar.',sw:'linear-gradient(135deg,#f4ecd4 50%,#e98a3a 50%)'},
+  y1940:{name:'Kaart ±1940',desc:'België 1939 (NGI), Nederland 1940 (Kadaster), Luxemburg 1944, Noordrijn-Westfalen 1936–1945, Noord-Frankrijk ±1950 (IGN; eerdere kaart niet online).',sw:'linear-gradient(135deg,#f4ecd4 50%,#e98a3a 50%)'},
   oudfoto:{name:'Luchtfoto 1950–71',desc:'Oudste luchtfoto’s: Frankrijk 1950–1965, Luxemburg 1967, Vlaanderen en Wallonië 1971. Kraters en stellingen zijn soms nog te zien.',sw:'linear-gradient(135deg,#555,#bbb 60%,#e5e5e5)'},
   foto:{name:'Nu · luchtfoto',desc:'Meest recente luchtfoto van elk land.',sw:'linear-gradient(135deg,#4d6b3c,#8e8a63 60%,#c9c2a5)'},
   kaart:{name:'Nu · kaart',desc:'Huidige kaart: NGI in België, IGN in Frankrijk, Esri daarbuiten.',sw:'linear-gradient(135deg,#fafafa 50%,#d6e8c9 50%)'},
@@ -277,15 +279,54 @@ const Composite=L.GridLayer.extend({
         try{ctx.drawImage(j.img,j.sx,j.sy,j.sw,j.sh,j.dx,j.dy,j.dw,j.dh)}catch(e){}}
       if(cur>=0)ctx.restore();
       done(null,cv)};
-    for(const j of jobs){const im=new Image();j.img=im;im.decoding='async';
+    for(const j of jobs){if(j.make){j.make(j,finish);continue}const im=new Image();j.img=im;im.decoding='async';
       im.onload=()=>{j.ok=true;if(j.sw===undefined){j.sx=0;j.sy=0;j.sw=im.naturalWidth;j.sh=im.naturalHeight}else{const f=im.naturalWidth/256;j.sx*=f;j.sy*=f;j.sw*=f;j.sh*=f}finish()};
       im.onerror=()=>finish();im.src=j.url}
     return cv;
   }
 });
+
+/* Nederlandse historische kaart (Kadaster, RD-tegels): per pixel omgerekend naar Web-Mercator */
+const RD_O=[-30515500,31112400],RD_R0=3251.206502413005;
+function toRD(lat,lng){
+  const dp=0.36*(lat-52.1551744),dl=0.36*(lng-5.38720621),d2=dp*dp,l2=dl*dl;
+  const x=155000+190094.945*dl-11832.228*dp*dl-114.221*d2*dl-32.391*dl*l2-0.705*dp-2.340*d2*dp*dl-0.608*dp*l2*dl-0.008*l2+0.148*d2*l2*dl;
+  const y=463000+309056.544*dp+3638.893*l2+73.077*d2-157.984*dp*l2+59.788*d2*dp+0.433*dl-6.439*d2*l2-0.032*dp*dl+0.092*l2*l2-0.054*dp*l2*l2;
+  return [x,y];
+}
+function rdTile(src,bb,W,j,cb){
+  const G=8,N=W/G+1,sx=new Float64Array(N*N),sy=new Float64Array(N*N),rx=new Float64Array(N*N),ry=new Float64Array(N*N);
+  const mw=bb[2]-bb[0],mh=bb[3]-bb[1];
+  for(let iy=0;iy<N;iy++)for(let ix=0;ix<N;ix++){
+    const [x,y]=toRD(unY(bb[3]-iy*G/W*mh),unX(bb[0]+ix*G/W*mw));rx[iy*N+ix]=x;ry[iy*N+ix]=y}
+  const lat=unY((bb[1]+bb[3])/2),target=mw/W*Math.cos(lat*Math.PI/180);
+  const L=Math.max(0,Math.min(11,Math.ceil(Math.log2(RD_R0/target)))),res=RD_R0/Math.pow(2,L),ts=res*256;
+  let c0=1e9,c1=-1e9,r0=1e9,r1=-1e9;
+  for(let i=0;i<N*N;i++){const c=Math.floor((rx[i]-RD_O[0])/ts),r=Math.floor((RD_O[1]-ry[i])/ts);c0=Math.min(c0,c);c1=Math.max(c1,c);r0=Math.min(r0,r);r1=Math.max(r1,r)}
+  if((c1-c0+1)*(r1-r0+1)>16){cb();return}
+  for(let i=0;i<N*N;i++){sx[i]=(rx[i]-RD_O[0])/res-c0*256;sy[i]=(RD_O[1]-ry[i])/res-r0*256}
+  const sc=document.createElement('canvas');sc.width=(c1-c0+1)*256;sc.height=(r1-r0+1)*256;const sctx=sc.getContext('2d',{willReadFrequently:true});
+  let left=(c1-c0+1)*(r1-r0+1),any=false;
+  const done=()=>{if(--left)return;
+    if(!any){cb();return}
+    let src32;try{src32=sctx.getImageData(0,0,sc.width,sc.height)}catch(e){cb();return}
+    const out=document.createElement('canvas');out.width=out.height=W;const octx=out.getContext('2d'),od=octx.createImageData(W,W),sd=src32.data,SW=sc.width,SH=sc.height;
+    for(let py=0;py<W;py++){const gy=py/G,iy=Math.min(N-2,Math.floor(gy)),fy=gy-iy;
+      for(let px=0;px<W;px++){const gx=px/G,ix=Math.min(N-2,Math.floor(gx)),fx=gx-ix,a=iy*N+ix,b=a+1,c=a+N,d=c+1;
+        const X=(sx[a]*(1-fx)+sx[b]*fx)*(1-fy)+(sx[c]*(1-fx)+sx[d]*fx)*fy,Y=(sy[a]*(1-fx)+sy[b]*fx)*(1-fy)+(sy[c]*(1-fx)+sy[d]*fx)*fy;
+        const xi=Math.floor(X),yi=Math.floor(Y);if(xi<0||yi<0||xi>=SW||yi>=SH)continue;
+        const si=(yi*SW+xi)*4,o=(py*W+px)*4;od.data[o]=sd[si];od.data[o+1]=sd[si+1];od.data[o+2]=sd[si+2];od.data[o+3]=sd[si+3]}}
+    octx.putImageData(od,0,0);
+    j.img=out;j.ok=true;j.sx=0;j.sy=0;j.sw=W;j.sh=W;j.dx=0;j.dy=0;j.dw=W;j.dh=W;cb()};
+  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
+    const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>{sctx.drawImage(im,(c-c0)*256,(r-r0)*256);any=true;done()};im.onerror=done;
+    im.src=src.u.replace('{l}',L).replace('{y}',r).replace('{x}',c)}
+}
 function fill(t,z,x,y){return t.replace('{z}',z).replace('{x}',x).replace('{y}',y)}
 function parts(src,c,W,bb){
   const out=[];
+  if(src.k==='rd'){out.push({make:(j,cb)=>rdTile(src,bb,W,j,cb)});return out}
   if(src.k==='xyz'){
     const M=src.max||19;
     if(c.z>M){const k=Math.pow(2,c.z-M),ax=Math.floor(c.x/k),ay=Math.floor(c.y/k),sub=256/k;
@@ -443,7 +484,6 @@ function coverageHint(){
   for(const k of [st.a,st.b]){
     let msg='';
     if(k==='y1943'&&BLADEN.length&&!sheetAt(c.lat,c.lng))msg='Hier is geen legerkaart van 1943.';
-    if(k==='y1940'&&inRegion('LU',c.lat,c.lng))msg='Voor Luxemburg is geen kaart van rond 1940 beschikbaar.';
     if(k==='oudfoto'&&inRegion('NRW',c.lat,c.lng))msg='Voor Duitsland zijn hier geen oude luchtfoto’s.';
     if(msg){if(warnedKey!==msg){warnedKey=msg;toast(msg,null,null,3500)}return}
   }
@@ -540,7 +580,7 @@ $('btnInfo').onclick=()=>openSheet(
   '<h3>Zo werkt het</h3><p><b>Schuif</b>: sleep het oranje rondje opzij. <b>Vervaag</b>: de bovenste kaart wordt doorzichtig. Tik op een kaartnaam onderin om te wisselen. Tik ergens op de kaart voor het rasterpunt van 1943, de GPS-coördinaten en een route erheen in Google Maps. Met + en − zoom je in en uit.</p>'+
   '<h3>Welke kaart waar</h3><table class="cov"><tr><th></th><th>BE</th><th>LU</th><th>N-FR</th><th>NRW</th></tr>'+
   '<tr><td>Legerkaart 1943</td><td>bijna alles¹</td><td>zuiden</td><td>tot Reims</td><td>—</td></tr>'+
-  '<tr><td>Kaart ±1940</td><td>1939</td><td>—</td><td>±1950</td><td>1936–45</td></tr>'+
+  '<tr><td>Kaart ±1940</td><td>1939</td><td>1944</td><td>±1950</td><td>1936–45</td></tr>'+
   '<tr><td>Luchtfoto 1950–71</td><td>1971</td><td>1967</td><td>1950–65</td><td>—</td></tr>'+
   '<tr><td>Nu · luchtfoto</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>'+
   '<tr><td>LiDAR</td><td>✓</td><td>✓²</td><td>✓</td><td>✓</td></tr></table>'+
