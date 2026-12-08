@@ -368,8 +368,8 @@ try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&LAYERS[s.a]&&LAY
 function save(){try{const c=map.getCenter();st.lat=+c.lat.toFixed(6);st.lng=+c.lng.toFixed(6);st.z=map.getZoom();localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
 
 /* ---------- kaart ---------- */
-const map=L.map('map',{zoomControl:false,attributionControl:false,minZoom:7,maxZoom:19,zoomSnap:0.25,wheelPxPerZoomLevel:90,
-  maxBounds:L.latLngBounds([48.4,0.8],[52.7,9.7]),maxBoundsViscosity:0.8,tapTolerance:12}).setView([st.lat,st.lng],st.z);
+const map=L.map('map',{zoomControl:false,attributionControl:false,minZoom:6,maxZoom:19,zoomSnap:0.25,wheelPxPerZoomLevel:90,
+  maxBounds:L.latLngBounds([47.6,-0.6],[54.2,11.2]),maxBoundsViscosity:0.8,tapTolerance:12}).setView([st.lat,st.lng],st.z);
 map.createPane('below').style.zIndex=210;
 const above=map.createPane('above');above.style.zIndex=220;
 map.createPane('labels').style.zIndex=240;map.getPane('labels').style.pointerEvents='none';
