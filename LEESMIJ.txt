@@ -1,0 +1,27 @@
+KAARTEN - kaartvergelijker voor de iPhone
+=========================================
+Gebied: Belgie, Luxemburg, Noord-Frankrijk en Noordrijn-Westfalen.
+
+Kaarten
+- 1943 legerkaart   82 Amerikaanse stafkaarten 1:50.000 (Princeton University Library),
+                    live geladen en op hun plek gelegd. Ontbreken: Sint-Hubert, Houffalize,
+                    Wiltz, Hasselt en Duitsland.
+- Kaart +-1940      Belgie 1939 (NGI), Noord-Frankrijk +-1950 (IGN), NRW 1936-1945. Luxemburg: geen.
+- Luchtfoto 1950-71 Frankrijk 1950-65, Luxemburg 1967, Vlaanderen en Wallonie 1971.
+- Nu - luchtfoto    per land de nieuwste.
+- Nu - kaart        NGI in Belgie, IGN in Frankrijk, Esri daarbuiten.
+- LiDAR             per land (Luxemburg als gekleurde hoogtekaart).
+
+ONLINE (GitHub Pages, https is nodig voor GPS)
+De site staat op https://arthurverwerss.github.io/Kaarten/
+Op de iPhone: open de link in Safari > deelicoon > "Zet op beginscherm".
+
+Goed om te weten
+- Alles wordt live geladen: in het bos heb je bereik nodig.
+- De legerkaarten kloppen meestal op 10-20 m. Zonder eigen correctie (tot ~50-100 m):
+  Boulogne, Brussel, Durbuy, Luik, Luxemburg, Neuzen-Gent, Poperinge, Sittard,
+  Turnhout-Geel, Vielsalm.
+- De legerkaart heeft WebGL 2 nodig (iPhone met iOS 15 of nieuwer).
+- Voor persoonlijk gebruik; bronnen staan in de app onder de titel.
+
+Veiligheid: raak oude munitie niet aan, markeer de plek en bel 112.

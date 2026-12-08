@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kaarten</title>
+<meta name="description" content="Kaartvergelijker voor België, Luxemburg, Noord-Frankrijk en Noordrijn-Westfalen: schuif tussen luchtfoto's van nu, stafkaarten van rond 1940, Amerikaanse legerkaarten van 1943, oude luchtfoto's en LiDAR.">
+<meta name="theme-color" content="#262f1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kaarten">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: veldkaart, rustig en stevig — gereedschap voor buiten, met koude vingers.
+   IDEA: een opgevouwen legerkaart in een olijfgroene kaarthoes; de schuif is de vouw.
+   PICTURE: de kaart zelf, schermvullend; de schuiflijn met oranje knop is het enige accent.
+   COLOUR/TYPE: olijf #262f1e/#3b4a2f, kaartpapier #f1e9d2, wegen-oranje #e07a2c; Barlow Condensed + systeemletter.
+   LAYOUT: kaart rand-tot-rand, knoppen rechtsboven, vergelijkbalk onderaan binnen duimbereik. */
+:root{
+  --olive:#262f1e;--olive2:#3b4a2f;--olive3:#4c5d3c;--paper:#f1e9d2;--paper2:#d9cfb4;--accent:#e07a2c;--accent2:#ffb27a;
+  --glass:rgba(38,47,30,.86);--line:rgba(241,233,210,.18);
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
+  --cond:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--olive);color:var(--paper);
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{position:fixed;inset:0}
+#map{position:absolute;inset:0;background:#cfc6ad}
+.leaflet-container{background:#cfc6ad;font:inherit}
+.leaflet-control-attribution{display:none}
+.ui{position:absolute;inset:0;pointer-events:none;z-index:1000;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ui>*{pointer-events:auto}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map" aria-label="Kaart"></div>
+
+<style>
+.top{position:absolute;top:calc(var(--st) + 10px);left:calc(var(--sl) + 10px);right:calc(var(--sr) + 10px);display:flex;align-items:flex-start;gap:8px;pointer-events:none}
+.top>*{pointer-events:auto}
+.title{display:flex;align-items:center;gap:8px;height:44px;padding:0 14px 0 12px;border-radius:22px;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  font:600 19px/1 var(--cond);letter-spacing:.01em;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.title i{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(224,122,44,.3)}
+.spacer{flex:1}
+.tools{display:flex;flex-direction:column;gap:8px}
+.fab{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.fab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fab[aria-pressed=true]{background:var(--accent);color:#1d1408}
+.fab.busy svg{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.tag{position:absolute;top:calc(var(--st) + 64px);padding:3px 9px;border-radius:6px;background:rgba(38,47,30,.78);font:600 15px/1.2 var(--cond);pointer-events:none;white-space:nowrap;transition:opacity .2s;max-width:42vw;overflow:hidden;text-overflow:ellipsis}
+#tagL{left:calc(var(--sl) + 10px)}#tagR{right:calc(var(--sr) + 66px)}
+.loading{position:absolute;left:50%;top:calc(var(--st) + 100px);transform:translateX(-50%);padding:6px 12px;border-radius:14px;background:var(--glass);font-size:13px;pointer-events:none}
+</style>
+<div class="ui" id="ui">
+  <div class="top">
+    <button class="title" id="btnInfo" aria-label="Uitleg en bronnen"><i></i><span>Kaarten</span></button>
+    <div class="spacer"></div>
+    <div class="tools">
+      <button class="fab" id="btnGps" aria-label="Mijn locatie" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg></button>
+      <button class="fab" id="btnLabels" aria-label="Plaatsnamen van nu tonen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg></button>
+      <button class="fab" id="btnZoomIn" aria-label="Inzoomen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="fab" id="btnZoomOut" aria-label="Uitzoomen"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button class="fab" id="btnGrid" aria-label="Rasterpunt of plaats zoeken"><svg viewBox="0 0 24 24"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></button>
+    </div>
+  </div>
+  <div class="tag" id="tagL"></div>
+  <div class="tag" id="tagR"></div>
+  <div class="loading" id="loading" hidden></div>
+
+<style>
+.divider{position:absolute;top:0;bottom:0;width:44px;margin-left:-22px;touch-action:none;display:flex;justify-content:center}
+.divider::before{content:"";width:3px;height:100%;background:var(--paper);box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 8px rgba(0,0,0,.4)}
+.knob{position:absolute;top:58%;left:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:var(--accent);border:3px solid var(--paper);
+  box-shadow:0 3px 12px rgba(0,0,0,.45);display:grid;place-items:center;color:#1d1408}
+.knob svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.divider.drag .knob{transform:scale(1.08)}
+.cross{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:none;opacity:.8}
+.cross::before,.cross::after{content:"";position:absolute;background:#1d1408;box-shadow:0 0 0 1px rgba(241,233,210,.8)}
+.cross::before{left:12px;top:0;width:2px;height:26px}.cross::after{top:12px;left:0;height:2px;width:26px}
+</style>
+  <div class="divider" id="divider" role="slider" aria-label="Schuif tussen de twee kaarten" aria-valuemin="0" aria-valuemax="100" tabindex="0">
+    <div class="knob"><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></div>
+  </div>
+  <div class="cross" id="cross" hidden></div>
+
+<style>
+.bar{position:absolute;left:0;right:0;bottom:0;padding:10px calc(var(--sr) + 10px) calc(var(--sb) + 10px) calc(var(--sl) + 10px);
+  background:linear-gradient(to top,rgba(26,32,20,.96),rgba(38,47,30,.9));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+.readout{display:flex;align-items:center;gap:8px;min-height:24px;margin:-2px 2px 8px;font-size:13px;color:var(--paper2);white-space:nowrap;overflow:hidden;width:100%;text-align:left}
+.readout b{font:600 16px/1 var(--cond);color:var(--paper);letter-spacing:.04em}
+.readout span{overflow:hidden;text-overflow:ellipsis}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);gap:8px;align-items:center}
+.chip{height:52px;border-radius:12px;background:var(--olive3);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 12px;text-align:left;border:1px solid var(--line)}
+.chip small{font-size:12px;color:var(--paper2);line-height:1.1}
+.chip strong{font:600 19px/1.15 var(--cond);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.chip strong::after{content:" ▾";color:var(--accent2);font-size:14px}
+.swap{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;background:var(--olive2);border:1px solid var(--line)}
+.swap svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.row2{display:flex;gap:8px;margin-top:8px;align-items:center}
+.seg{display:flex;background:var(--olive2);border-radius:12px;padding:3px;border:1px solid var(--line)}
+.seg button{height:40px;padding:0 14px;border-radius:9px;font:600 17px/1 var(--cond);color:var(--paper2)}
+.seg button[aria-pressed=true]{background:var(--paper);color:var(--olive)}
+.fade{flex:1;display:flex;align-items:center;gap:8px}
+input[type=range]{flex:1;height:40px;-webkit-appearance:none;appearance:none;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--accent) var(--v,50%),rgba(241,233,210,.25) var(--v,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-12px;border-radius:50%;background:var(--paper);border:3px solid var(--accent);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:rgba(241,233,210,.25)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--paper);border:3px solid var(--accent)}
+.hint{flex:1;font-size:13px;color:var(--paper2);line-height:1.25}
+.credit{margin-top:6px;font-size:10.5px;color:rgba(241,233,210,.55);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:380px){.chip{padding:0 10px}.chip strong{font-size:17px}.hint{display:none}.title{font-size:17px;padding:0 12px 0 10px}}
+</style>
+  <div class="bar" id="bar">
+    <button class="readout" id="readout" aria-label="Coördinaten van het midden van de kaart"></button>
+    <div class="row">
+      <button class="chip" id="chipA"><small id="lblA">Links</small><strong id="nameA"></strong></button>
+      <button class="swap" id="btnSwap" aria-label="Kaarten omwisselen"><svg viewBox="0 0 24 24"><path d="M7 7h13l-4-4M17 17H4l4 4"/></svg></button>
+      <button class="chip" id="chipB"><small id="lblB">Rechts</small><strong id="nameB"></strong></button>
+    </div>
+    <div class="row2">
+      <div class="seg" role="group" aria-label="Vergelijken">
+        <button id="modeSwipe" aria-pressed="true">Schuif</button>
+        <button id="modeFade" aria-pressed="false">Vervaag</button>
+      </div>
+      <div class="hint" id="hintSwipe">Sleep het oranje rondje opzij.</div>
+      <div class="fade" id="fadeBox" hidden><input type="range" id="opacity" min="0" max="100" value="60" aria-label="Doorzichtigheid bovenste kaart"></div>
+    </div>
+    <div class="credit" id="credit">Princeton Univ. Library · NGI · SPW · IGN · ACT Luxembourg · Digitaal Vlaanderen · Geobasis NRW · Esri</div>
+  </div>
+
+<style>
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.35);opacity:0;transition:opacity .2s;pointer-events:none}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:84%;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--paper);color:#22281a;border-radius:18px 18px 0 0;
+  padding:8px calc(var(--sr) + 16px) calc(var(--sb) + 18px) calc(var(--sl) + 16px);transform:translateY(105%);transition:transform .25s ease;box-shadow:0 -6px 24px rgba(0,0,0,.35)}
+.sheet.on{transform:none}
+.grab{width:40px;height:5px;border-radius:3px;background:#b9ae92;margin:2px auto 10px}
+.sheet h2{font:700 26px/1.05 var(--cond);margin:4px 0 12px;color:var(--olive)}
+.sheet h3{font:700 19px/1.1 var(--cond);margin:18px 0 6px;color:var(--olive)}
+.sheet p{margin:0 0 10px;font-size:15px}
+.opt{display:grid;grid-template-columns:52px minmax(0,1fr) 24px;gap:12px;align-items:center;width:100%;min-height:64px;padding:8px 10px;border-radius:12px;text-align:left;border:2px solid transparent;margin-bottom:6px;background:#e8dfc6}
+.opt[aria-checked=true]{border-color:var(--accent);background:#fbf3df}
+.opt .sw{width:52px;height:44px;border-radius:8px;border:1px solid rgba(0,0,0,.2)}
+.opt b{display:block;font:700 19px/1.1 var(--cond);color:var(--olive)}
+.opt span{display:block;font-size:13px;line-height:1.3;color:#4a4a3a}
+.opt .ck{width:22px;height:22px;border-radius:50%;border:2px solid #9c9277}
+.opt[aria-checked=true] .ck{border:7px solid var(--accent)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{min-height:46px;padding:0 16px;border-radius:12px;background:var(--olive);color:var(--paper);font:600 18px/1 var(--cond);display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn.alt{background:#e1d7bb;color:var(--olive)}
+.field{display:flex;gap:8px;margin-top:6px}
+.field input{flex:1;height:48px;border-radius:12px;border:2px solid #b9ae92;background:#fffaf0;padding:0 12px;font-size:18px;color:#22281a;letter-spacing:.03em}
+.big{font:700 30px/1 var(--cond);letter-spacing:.06em;color:var(--olive);margin:2px 0 2px}
+.muted{color:#6b6550;font-size:13px}
+.warn{background:#f6d9bf;border-left:4px solid var(--accent);padding:10px 12px;border-radius:8px;font-size:14px;margin:12px 0}
+table.cov{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 10px}
+table.cov th,table.cov td{text-align:left;padding:5px 4px;border-bottom:1px solid #d9cfb4;vertical-align:top}
+table.cov th{font:700 15px/1.1 var(--cond);color:var(--olive)}
+.toast{position:absolute;left:50%;top:calc(var(--st) + 66px);transform:translate(-50%,-10px);max-width:min(92vw,420px);background:var(--paper);color:#22281a;padding:10px 14px;border-radius:12px;
+  box-shadow:0 6px 20px rgba(0,0,0,.35);font-size:15px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;display:flex;gap:10px;align-items:center}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{flex:none;font:700 17px/1 var(--cond);color:var(--accent);padding:6px 4px}
+.pin{width:30px;height:30px;margin:-30px 0 0 -15px}
+.me{width:20px;height:20px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3),0 1px 6px rgba(0,0,0,.4)}
+</style>
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
+  <div class="toast" id="toast" role="status"><span id="toastText"></span><button id="toastBtn" hidden></button></div>
+</div>
+
+<script src="lib/leaflet.js"></script>
+<script src="lib/allmaps-leaflet.js"></script>
+<script src="lib/data.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const DPR=window.devicePixelRatio>1?2:1;
+const O=20037508.342789244, R=6378137;
+const BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const BASTOGNE=[50.0006,5.7155];
+const mercX=lng=>lng*Math.PI/180*R, mercY=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*R;
+const unX=x=>x/R*180/Math.PI, unY=y=>(2*Math.atan(Math.exp(y/R))-Math.PI/2)*180/Math.PI;
+
+/* ---------- kaartbronnen per land ---------- */
+const IGN=(layer,fmt,style='normal')=>'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER='+layer+'&STYLE='+style+'&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT='+fmt;
+const VLW=(svc,layer)=>'https://geo.api.vlaanderen.be/'+svc+'/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER='+layer+'&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+const LUW=(layer,ext)=>'https://wmts1.geoportail.lu/opendata/wmts/'+layer+'/GLOBAL_WEBMERCATOR_4_V3/{z}/{x}/{y}.'+ext;
+const SPW=svc=>({k:'arcgis',u:'https://geoservices.wallonie.be/arcgis/rest/services/'+svc+'/MapServer/export'});
+const NRW=(svc,layer)=>({k:'wms',u:'https://www.wms.nrw.de/geobasis/'+svc,l:layer});
+const SOURCES={
+  y1940:[ {r:'FR',k:'xyz',u:IGN('GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN50.1950','image/jpeg'),max:15},
+          Object.assign({r:'NRW'},NRW('wms_nw_tk25_1936-1945','nw_tk25_1936-1945')),
+          {r:'BE',k:'wms',u:'https://wms.ngi.be/inspire/cartesius/service',l:'map1939'} ],
+  oudfoto:[ {r:'FR',k:'xyz',u:IGN('ORTHOIMAGERY.ORTHOPHOTOS.1950-1965','image/png','BDORTHOHISTORIQUE'),max:18},
+            {r:'LU',k:'xyz',u:LUW('ortho_1967','jpeg'),max:19},
+            {r:'VL',k:'xyz',u:VLW('OKZ','okzpan71vl'),max:19},
+            Object.assign({r:'WAL'},SPW('IMAGERIE/ORTHO_1971')) ],
+  foto:[ {r:'FR',k:'xyz',u:IGN('ORTHOIMAGERY.ORTHOPHOTOS','image/jpeg'),max:19},
+         Object.assign({r:'NRW'},NRW('wms_nw_dop','nw_dop_rgb')),
+         {r:'LU',k:'xyz',u:LUW('ortho_latest','jpeg'),max:20},
+         {r:'VL',k:'xyz',u:VLW('OMWRGBMRVL','omwrgbmrvl'),max:20},
+         Object.assign({r:'WAL'},SPW('IMAGERIE/ORTHO_LAST')) ],
+  lidar:[ {r:'FR',k:'xyz',u:IGN('IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW','image/png'),max:18},
+          Object.assign({r:'NRW'},NRW('wms_nw_dgm-schummerung','nw_dgm-schummerung_pan')),
+          {r:'LU',k:'xyz',u:LUW('lidar_2019_mnt_public','png'),max:19},
+          {r:'VL',k:'xyz',u:VLW('DHMV','DHMV_II_HILL_25cm'),max:20},
+          Object.assign({r:'WAL'},SPW('RELIEF/WALLONIE_MNT_2021_2022_HILLSHADE')) ],
+  kaart:[ {r:'ALL',k:'xyz',u:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',max:19},
+          {r:'FR',k:'xyz',u:IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2','image/png'),max:19},
+          {r:'BE',k:'xyz',u:'https://cartoweb.wmts.ngi.be/1.0.0/topo/default/3857/{z}/{y}/{x}.png',max:17} ]
+};
+const LAYERS={
+  y1943:{name:'1943 legerkaart',desc:'Amerikaanse stafkaarten 1:50.000, 82 bladen: België, Noord-Frankrijk, Luxemburg, Maastricht. Ontbreekt: Sint-Hubert, Houffalize, Wiltz, Hasselt en Duitsland.',sw:'linear-gradient(135deg,#f3ead2 55%,#7fbf7a 55%)'},
+  y1940:{name:'Kaart ±1940',desc:'België 1939 (NGI), Noord-Frankrijk ±1950 (IGN), Noordrijn-Westfalen 1936–1945. Luxemburg: niet beschikbaar.',sw:'linear-gradient(135deg,#f4ecd4 50%,#e98a3a 50%)'},
+  oudfoto:{name:'Luchtfoto 1950–71',desc:'Oudste luchtfoto’s: Frankrijk 1950–1965, Luxemburg 1967, Vlaanderen en Wallonië 1971. Kraters en stellingen zijn soms nog te zien.',sw:'linear-gradient(135deg,#555,#bbb 60%,#e5e5e5)'},
+  foto:{name:'Nu · luchtfoto',desc:'Meest recente luchtfoto van elk land.',sw:'linear-gradient(135deg,#4d6b3c,#8e8a63 60%,#c9c2a5)'},
+  kaart:{name:'Nu · kaart',desc:'Huidige kaart: NGI in België, IGN in Frankrijk, Esri daarbuiten.',sw:'linear-gradient(135deg,#fafafa 50%,#d6e8c9 50%)'},
+  lidar:{name:'LiDAR reliëf',desc:'Laserscan van de kale grond, zonder bomen en gebouwen. Toont kuilen, kraters, wallen en oude paden in het bos.',sw:'linear-gradient(135deg,#eee,#888)'}
+};
+
+/* ---------- gebieden (België, Wallonië, Vlaanderen+Brussel, Luxemburg, Frankrijk, NRW) ---------- */
+let REG={};
+function prepRegions(raw){
+  for(const k in raw){
+    const rings=raw[k].map(r=>r.map(([la,lo])=>[mercX(lo),mercY(la)]));
+    let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;
+    rings.forEach(r=>r.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}));
+    REG[k]={rings,bb:[x0,y0,x1,y1],raw:raw[k]};
+  }
+}
+function inRegion(k,lat,lng){
+  const g=REG[k];if(!g)return false;const x=mercX(lng),y=mercY(lat);
+  if(x<g.bb[0]||x>g.bb[2]||y<g.bb[1]||y>g.bb[3])return false;
+  let inside=false;for(const r of g.rings){for(let i=0,j=r.length-1;i<r.length;j=i++){const[xi,yi]=r[i],[xj,yj]=r[j];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside}}
+  return inside;
+}
+
+/* Eén tegel uit meerdere bronnen, elk netjes afgeknipt op de landsgrens */
+const Composite=L.GridLayer.extend({
+  createTile(c,done){
+    const W=256*DPR,cv=document.createElement('canvas');cv.width=cv.height=W;
+    const s=2*O/Math.pow(2,c.z),x0=-O+c.x*s,y1=O-c.y*s,x1=x0+s,y0=y1-s;
+    const jobs=[];
+    this.options.sources.forEach((src,idx)=>{
+      if(src.r!=='ALL'){const b=REG[src.r]&&REG[src.r].bb;if(!b||b[2]<x0||b[0]>x1||b[3]<y0||b[1]>y1)return}
+      for(const p of parts(src,c,W,[x0,y0,x1,y1]))jobs.push(Object.assign(p,{idx,src}));
+    });
+    if(!jobs.length){setTimeout(()=>done(null,cv),0);return cv}
+    let left=jobs.length;
+    const finish=()=>{if(--left)return;const ctx=cv.getContext('2d');
+      jobs.sort((a,b)=>a.idx-b.idx);
+      let cur=-1;
+      for(const j of jobs){if(!j.ok)continue;
+        if(j.idx!==cur){if(cur>=0)ctx.restore();ctx.save();cur=j.idx;
+          if(j.src.r!=='ALL'){ctx.beginPath();for(const r of REG[j.src.r].rings){r.forEach(([x,y],i)=>{const px=(x-x0)/s*W,py=(y1-y)/s*W;i?ctx.lineTo(px,py):ctx.moveTo(px,py)});ctx.closePath()}ctx.clip()}}
+        try{ctx.drawImage(j.img,j.sx,j.sy,j.sw,j.sh,j.dx,j.dy,j.dw,j.dh)}catch(e){}}
+      if(cur>=0)ctx.restore();
+      done(null,cv)};
+    for(const j of jobs){const im=new Image();j.img=im;im.decoding='async';
+      im.onload=()=>{j.ok=true;if(j.sw===undefined){j.sx=0;j.sy=0;j.sw=im.naturalWidth;j.sh=im.naturalHeight}else{const f=im.naturalWidth/256;j.sx*=f;j.sy*=f;j.sw*=f;j.sh*=f}finish()};
+      im.onerror=()=>finish();im.src=j.url}
+    return cv;
+  }
+});
+function fill(t,z,x,y){return t.replace('{z}',z).replace('{x}',x).replace('{y}',y)}
+function parts(src,c,W,bb){
+  const out=[];
+  if(src.k==='xyz'){
+    const M=src.max||19;
+    if(c.z>M){const k=Math.pow(2,c.z-M),ax=Math.floor(c.x/k),ay=Math.floor(c.y/k),sub=256/k;
+      out.push({url:fill(src.u,M,ax,ay),sx:(c.x%k)*sub,sy:(c.y%k)*sub,sw:sub,sh:sub,dx:0,dy:0,dw:W,dh:W})}
+    else if(DPR===2&&c.z+1<=M){for(const[ix,iy]of[[0,0],[1,0],[0,1],[1,1]])out.push({url:fill(src.u,c.z+1,2*c.x+ix,2*c.y+iy),dx:ix*W/2,dy:iy*W/2,dw:W/2,dh:W/2})}
+    else out.push({url:fill(src.u,c.z,c.x,c.y),dx:0,dy:0,dw:W,dh:W});
+  }else{
+    const b=bb.map(v=>v.toFixed(2)).join(',');
+    const url=src.k==='wms'
+      ?src.u+'?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS='+src.l+'&STYLES=&CRS=EPSG:3857&BBOX='+b+'&WIDTH='+W+'&HEIGHT='+W+'&FORMAT=image/jpeg'
+      :src.u+'?bbox='+b+'&bboxSR=3857&imageSR=3857&size='+W+','+W+'&format=jpg&f=image';
+    out.push({url,dx:0,dy:0,dw:W,dh:W});
+  }
+  return out;
+}
+
+/* ---------- legerkaarten 1943 (live van Princeton, op hun plek gelegd) ---------- */
+let ANN=null,annPromise=null,BLADEN=[];
+const warped={};
+function loadAnnotations(){
+  if(!annPromise){$('loading').hidden=false;$('loading').textContent='Legerkaarten laden…';
+    annPromise=(window.ANN_DATA?Promise.resolve(window.ANN_DATA):fetch('legerkaarten1943.json').then(r=>r.json())).then(j=>{ANN=j;$('loading').hidden=true;return j})
+      .catch(e=>{$('loading').hidden=true;toast('De legerkaarten konden niet laden. Controleer je internetverbinding.');annPromise=null;throw e})}
+  return annPromise;
+}
+function warpedLayer(pane){
+  if(warped[pane])return warped[pane];
+  if(typeof AllmapsWarpedMapLayer==='undefined')throw new Error('allmaps');
+  const lay=new AllmapsWarpedMapLayer(null,{pane});
+  lay._ready=loadAnnotations().then(a=>{lay.addGeoreferenceAnnotation(a);return lay});
+  warped[pane]=lay;return lay;
+}
+
+/* ---------- toestand ---------- */
+const KEY='toenNu.v2';
+let st={lat:BASTOGNE[0],lng:BASTOGNE[1],z:14,a:'y1943',b:'foto',mode:'swipe',split:.5,op:60,labels:false};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&LAYERS[s.a]&&LAYERS[s.b])st=Object.assign(st,s)}catch(e){}
+function save(){try{const c=map.getCenter();st.lat=+c.lat.toFixed(6);st.lng=+c.lng.toFixed(6);st.z=map.getZoom();localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+
+/* ---------- kaart ---------- */
+const map=L.map('map',{zoomControl:false,attributionControl:false,minZoom:7,maxZoom:19,zoomSnap:0.25,wheelPxPerZoomLevel:90,
+  maxBounds:L.latLngBounds([48.4,0.8],[52.7,9.7]),maxBoundsViscosity:0.8,tapTolerance:12}).setView([st.lat,st.lng],st.z);
+map.createPane('below').style.zIndex=210;
+const above=map.createPane('above');above.style.zIndex=220;
+map.createPane('labels').style.zIndex=240;map.getPane('labels').style.pointerEvents='none';
+const labelsLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{pane:'labels',maxZoom:19,maxNativeZoom:19,errorTileUrl:BLANK});
+const frames=L.layerGroup();
+let layA=null,layB=null;
+function makeLayer(key,pane){
+  if(key==='y1943'){
+    try{const lay=warpedLayer(pane);return lay}catch(e){toast('De legerkaart heeft WebGL 2 nodig; dat ondersteunt deze browser niet.');return L.layerGroup()}
+  }
+  return new Composite({pane,sources:SOURCES[key],maxZoom:19,keepBuffer:2,tileSize:256});
+}
+function setOpacity(lay,v){if(!lay)return;if(lay.setOpacity)lay.setOpacity(v)}
+function setLayers(){
+  if(layA)map.removeLayer(layA);if(layB)map.removeLayer(layB);
+  layA=makeLayer(st.a,'above');layB=makeLayer(st.b,'below');
+  layB.addTo(map);layA.addTo(map);
+  const op=st.mode==='fade'?st.op/100:1;
+  if(layA._ready)layA._ready.then(()=>setOpacity(layA,op)).catch(()=>{});else setOpacity(layA,op);
+  if(layB._ready)layB._ready.then(()=>setOpacity(layB,1)).catch(()=>{});
+  const uses43=st.a==='y1943'||st.b==='y1943';
+  if(uses43)frames.addTo(map);else map.removeLayer(frames);
+  $('nameA').textContent=LAYERS[st.a].name;$('nameB').textContent=LAYERS[st.b].name;
+  $('tagL').textContent=LAYERS[st.a].name;$('tagR').textContent=LAYERS[st.b].name;
+  save();
+}
+
+/* ---------- schuif of vervaag ---------- */
+const div=$('divider');
+function applyMode(){
+  const sw=st.mode==='swipe';
+  $('modeSwipe').setAttribute('aria-pressed',sw);$('modeFade').setAttribute('aria-pressed',!sw);
+  div.hidden=!sw;$('hintSwipe').hidden=!sw;$('fadeBox').hidden=sw;
+  $('lblA').textContent=sw?'Links':'Boven';$('lblB').textContent=sw?'Rechts':'Onder';
+  $('tagL').style.opacity=sw?1:0;$('tagR').style.opacity=sw?1:0;
+  setOpacity(layA,sw?1:st.op/100);
+  $('opacity').value=st.op;$('opacity').style.setProperty('--v',st.op+'%');
+  clip();save();
+}
+function clip(){
+  if(st.mode!=='swipe'){above.style.clip='';return}
+  const size=map.getSize(),nw=map.containerPointToLayerPoint([0,0]),se=map.containerPointToLayerPoint(size),x=nw.x+size.x*st.split;
+  above.style.clip='rect('+nw.y+'px,'+x+'px,'+se.y+'px,'+nw.x+'px)';
+  div.style.left=(st.split*100)+'%';div.setAttribute('aria-valuenow',Math.round(st.split*100));
+}
+map.on('move zoom resize viewreset',clip);
+let dragging=false;
+div.addEventListener('pointerdown',e=>{dragging=true;div.classList.add('drag');div.setPointerCapture(e.pointerId);e.preventDefault();e.stopPropagation()});
+div.addEventListener('pointermove',e=>{if(!dragging)return;const r=$('map').getBoundingClientRect();st.split=Math.min(.98,Math.max(.02,(e.clientX-r.left)/r.width));clip()});
+const endDrag=()=>{if(!dragging)return;dragging=false;div.classList.remove('drag');save()};
+div.addEventListener('pointerup',endDrag);div.addEventListener('pointercancel',endDrag);
+div.addEventListener('keydown',e=>{const d=e.key==='ArrowLeft'?-.05:e.key==='ArrowRight'?.05:0;if(d){st.split=Math.min(.98,Math.max(.02,st.split+d));clip();save()}});
+$('modeSwipe').onclick=()=>{st.mode='swipe';applyMode()};
+$('modeFade').onclick=()=>{st.mode='fade';applyMode()};
+$('opacity').oninput=e=>{st.op=+e.target.value;setOpacity(layA,st.op/100);e.target.style.setProperty('--v',st.op+'%')};
+$('opacity').onchange=save;
+$('btnSwap').onclick=()=>{[st.a,st.b]=[st.b,st.a];setLayers();applyMode()};
+
+/* ---------- 1943-raster: Nord de Guerre, zoals gedrukt op de legerkaarten ---------- */
+const NDG=(()=>{const a=6376523,f=1/308.64,e2=2*f-f*f,e=Math.sqrt(e2),d=Math.PI/180;
+ const lat0=49.5*d,lon0=(5.4+2.33720833333333)*d,k0=0.99950908,x0=500000,y0=300000;
+ const m=p=>Math.cos(p)/Math.sqrt(1-e2*Math.sin(p)**2),t=p=>Math.tan(Math.PI/4-p/2)/Math.pow((1-e*Math.sin(p))/(1+e*Math.sin(p)),e/2);
+ const n=Math.sin(lat0),F=m(lat0)/(n*Math.pow(t(lat0),n)),r0=a*F*Math.pow(t(lat0),n)*k0;
+ return{fwd(lat,lon){const r=a*F*Math.pow(t(lat*d),n)*k0,th=n*(lon*d-lon0);return[x0+r*Math.sin(th)+100000,y0+r0-r*Math.cos(th)]},
+  inv(E,N){const x=E-100000-x0,y=r0-(N-y0),r=Math.hypot(x,y),th=Math.atan2(x,y),tt=Math.pow(r/(a*F*k0),1/n);
+   let p=Math.PI/2-2*Math.atan(tt);for(let i=0;i<8;i++)p=Math.PI/2-2*Math.atan(tt*Math.pow((1-e*Math.sin(p))/(1+e*Math.sin(p)),e/2));
+   return[p/d,(th/n+lon0)/d]}}})();
+const MV={cx:[62.69,-42.80,-10.89],cy:[-52.20,-10.12,-16.89]};
+const moveAt=(E,N)=>{const u=(E/1000-350)/100,v=(N/1000-400)/100;return[-195+MV.cx[0]+MV.cx[1]*u+MV.cx[2]*v,-105+MV.cy[0]+MV.cy[1]*u+MV.cy[2]*v]};
+const inGridArea=(lat,lng)=>lat>48.6&&lat<51.7&&lng>1.2&&lng<6.8;
+function toGrid(lat,lng){let[E,N]=NDG.fwd(lat,lng);const[mx,my]=moveAt(E,N);const X=mercX(lng)-mx,Y=mercY(lat)-my;return NDG.fwd(unY(Y),unX(X))}
+function fromGrid(E,N){const[la,lo]=NDG.inv(E,N);const[mx,my]=moveAt(E,N);return[unY(mercY(la)+my),unX(mercX(lo)+mx)]}
+function gridRef(lat,lng){
+  if(!inGridArea(lat,lng))return null;
+  const[E,N]=toGrid(lat,lng),p=v=>String(v).padStart(3,'0');
+  return{ref:p(Math.floor(E/100)%1000)+' '+p(Math.floor(N/100)%1000),E,N};
+}
+const km=v=>(v/1000).toFixed(1).replace('.',',');
+function parseRef(s){
+  const t=s.trim().replace(/,/g,'.');
+  let m=t.match(/^(\d{3}(?:\.\d+)?)\s+(\d{3}(?:\.\d+)?)$/);
+  if(m&&/\./.test(t))return[+m[1]*1000,+m[2]*1000];
+  m=t.match(/^(\d{6})\s+(\d{6})$/);if(m)return[+m[1],+m[2]];
+  const d=(t.match(/\d/g)||[]).join('');
+  if(!d.length||d.length%2||d.length<4||d.length>10)return null;
+  const h=d.length/2,u=Math.pow(10,5-h),e=+d.slice(0,h)*u+u/2,n=+d.slice(h)*u+u/2;
+  const c=map.getCenter(),[cE,cN]=toGrid(c.lat,c.lng);let best=null;
+  for(let a=0;a<=6;a++)for(let b=1;b<=6;b++){const E=a*1e5+e,N=b*1e5+n,dd=Math.hypot(E-cE,N-cN);if(!best||dd<best[2])best=[E,N,dd]}
+  return[best[0],best[1]];
+}
+const fmt=v=>v.toFixed(5).replace('.',',');
+function sheetAt(lat,lng){for(const b of BLADEN){if(pip(lat,lng,b.c))return b}return null}
+function pip(lat,lng,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const[yi,xi]=poly[i],[yj,xj]=poly[j];if(((yi>lat)!==(yj>lat))&&(lng<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside}return inside}
+function updateReadout(){
+  const c=map.getCenter(),g=gridRef(c.lat,c.lng);
+  $('readout').innerHTML='';
+  const b=document.createElement('b');b.textContent=g?g.ref:'—';
+  const s=document.createElement('span');s.textContent=(g?'raster 1943 · ':'')+fmt(c.lat)+', '+fmt(c.lng);
+  $('readout').append(b,s);
+}
+map.on('move',updateReadout);map.on('moveend',save);
+
+/* ---------- meldingen ---------- */
+let tT=0;
+function toast(msg,btn,fn,ms=4200){
+  $('toastText').textContent=msg;const b=$('toastBtn');b.hidden=!btn;if(btn){b.textContent=btn;b.onclick=()=>{fn();hideToast()}}
+  $('toast').classList.add('on');clearTimeout(tT);tT=setTimeout(hideToast,ms);
+}
+function hideToast(){$('toast').classList.remove('on')}
+let warnedKey='';
+function coverageHint(){
+  const c=map.getCenter();
+  for(const k of [st.a,st.b]){
+    let msg='';
+    if(k==='y1943'&&BLADEN.length&&!sheetAt(c.lat,c.lng))msg='Hier is geen legerkaart van 1943.';
+    if(k==='y1940'&&inRegion('LU',c.lat,c.lng))msg='Voor Luxemburg is geen kaart van rond 1940 beschikbaar.';
+    if(k==='oudfoto'&&inRegion('NRW',c.lat,c.lng))msg='Voor Duitsland zijn hier geen oude luchtfoto’s.';
+    if(msg){if(warnedKey!==msg){warnedKey=msg;toast(msg,null,null,3500)}return}
+  }
+  warnedKey='';
+}
+map.on('moveend',()=>{clearTimeout(coverageHint.t);coverageHint.t=setTimeout(coverageHint,900)});
+
+/* ---------- sheets ---------- */
+function openSheet(html,setup){$('sheetBody').innerHTML=html;$('sheet').classList.add('on');$('scrim').classList.add('on');if(setup)setup($('sheetBody'))}
+function closeSheet(){$('sheet').classList.remove('on');$('scrim').classList.remove('on')}
+$('scrim').onclick=closeSheet;
+let sy=null;
+$('sheet').addEventListener('touchstart',e=>{if($('sheet').scrollTop<=0)sy=e.touches[0].clientY},{passive:true});
+$('sheet').addEventListener('touchmove',e=>{if(sy!==null&&e.touches[0].clientY-sy>70){sy=null;closeSheet()}},{passive:true});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function pickLayer(side){
+  const cur=st[side],other=side==='a'?'b':'a';
+  const title=st.mode==='swipe'?(side==='a'?'Kaart links':'Kaart rechts'):(side==='a'?'Bovenste kaart':'Onderste kaart');
+  openSheet('<h2>'+title+'</h2>'+Object.keys(LAYERS).map(k=>
+    '<button class="opt" role="radio" aria-checked="'+(k===cur)+'" data-k="'+k+'"><i class="sw" style="background:'+LAYERS[k].sw+'"></i><div><b>'+LAYERS[k].name+'</b><span>'+LAYERS[k].desc+'</span></div><i class="ck"></i></button>').join(''),
+    el=>el.querySelectorAll('.opt').forEach(btn=>btn.onclick=()=>{const k=btn.dataset.k;if(k===st[other])st[other]=st[side];st[side]=k;setLayers();applyMode();closeSheet();setTimeout(coverageHint,600)}));
+}
+$('chipA').onclick=()=>pickLayer('a');$('chipB').onclick=()=>pickLayer('b');
+
+/* ---------- punt aantikken ---------- */
+const pinIcon=L.divIcon({className:'',html:'<svg class="pin" viewBox="0 0 30 30"><path d="M15 29s10-9.5 10-17A10 10 0 0 0 5 12c0 7.5 10 17 10 17z" fill="#e07a2c" stroke="#262f1e" stroke-width="2"/><circle cx="15" cy="12" r="4" fill="#262f1e"/></svg>',iconSize:[0,0]});
+let pin=null;
+function pointSheet(lat,lng,title){
+  if(pin)pin.setLatLng([lat,lng]);else pin=L.marker([lat,lng],{icon:pinIcon,interactive:false}).addTo(map);
+  const g=gridRef(lat,lng),ll=lat.toFixed(6)+', '+lng.toFixed(6),sh=sheetAt(lat,lng);
+  openSheet('<h2>'+esc(title||'Gekozen punt')+'</h2>'+
+    (g?'<p class="muted">Rasterpunt (Nord de Guerre, zoals op de legerkaarten van 1943)</p><div class="big">'+g.ref+'</div><p class="muted">E '+km(g.E)+' km · N '+km(g.N)+' km'+(sh?' · blad '+esc(sh.s)+' '+esc(sh.n):'')+'</p>':'<p class="muted">Buiten het gebied van het 1943-raster.</p>')+
+    '<p style="margin-top:12px"><span class="muted">GPS-coördinaten</span><br><b style="font-size:18px">'+ll+'</b></p>'+
+    '<div class="btns"><a class="btn" href="https://www.google.com/maps/dir/?api=1&destination='+lat.toFixed(6)+','+lng.toFixed(6)+'&travelmode=driving" target="_blank" rel="noopener">Navigeer erheen</a>'+
+    '<button class="btn alt" id="cp">Kopieer</button><button class="btn alt" id="rm">Wis punt</button></div>',
+    el=>{
+      el.querySelector('#cp').onclick=async e=>{try{await navigator.clipboard.writeText((g?'Raster 1943 '+g.ref+' — ':'')+ll);e.target.textContent='Gekopieerd'}catch(x){e.target.textContent='Kopiëren lukte niet'}};
+      el.querySelector('#rm').onclick=()=>{if(pin){map.removeLayer(pin);pin=null}closeSheet()};
+    });
+}
+map.on('click',e=>pointSheet(e.latlng.lat,e.latlng.lng));
+$('readout').onclick=()=>{const c=map.getCenter();pointSheet(c.lat,c.lng,'Midden van de kaart')};
+
+/* ---------- zoeken: rasterpunt of plaatsnaam ---------- */
+$('btnGrid').onclick=()=>openSheet(
+  '<h2>Zoeken</h2><p>Tik een <b>rasterpunt</b> van de legerkaart of uit een legerverslag in, bijvoorbeeld <b>553576</b> (op 100 m) of <b>5557</b> (op 1 km). Zonder honderdtal kiest de app het vak het dichtst bij waar je kijkt. Of geef kilometers: <b>455,3 357,6</b>.</p>'+
+  '<form class="field" id="gf"><input id="gi" inputmode="decimal" autocomplete="off" placeholder="553576" aria-label="Rasterpunt"><button class="btn" type="submit">Zoek</button></form><p class="muted" id="gm" style="margin-top:8px"></p>'+
+  '<h3>Legerkaart-blad</h3><form class="field" id="bf"><input id="bi" autocomplete="off" placeholder="Bastogne of 121" aria-label="Blad"><button class="btn" type="submit">Ga</button></form><p class="muted" id="bm" style="margin-top:8px"></p>',
+  el=>{
+    $('cross').hidden=false;
+    el.querySelector('#gf').onsubmit=e=>{e.preventDefault();const r=parseRef($('gi').value);
+      if(!r){$('gm').textContent='Dat herken ik niet. Gebruik 4, 6 of 8 cijfers, bijvoorbeeld 553576.';return}
+      const[la,lo]=fromGrid(r[0],r[1]);if(!inGridArea(la,lo)){$('gm').textContent='Dat punt ligt buiten het gebied van deze kaarten.';return}
+      closeSheet();map.flyTo([la,lo],Math.max(map.getZoom(),15),{duration:1});setTimeout(()=>pointSheet(la,lo,'Rasterpunt '+$('gi').value.trim()),1100)};
+    el.querySelector('#bf').onsubmit=e=>{e.preventDefault();const q=$('bi').value.trim().toLowerCase();if(!q)return;
+      const b=BLADEN.find(b=>b.s===q)||BLADEN.find(b=>b.n.toLowerCase().startsWith(q))||BLADEN.find(b=>b.n.toLowerCase().includes(q));
+      if(!b){$('bm').textContent='Geen blad met die naam. Er zijn 82 bladen, van Calais tot Luxemburg en van Brugge tot Reims.';return}
+      closeSheet();map.flyToBounds(L.latLngBounds(b.c),{duration:1})};
+    setTimeout(()=>$('gi').focus(),300);
+  });
+new MutationObserver(()=>{if(!$('sheet').classList.contains('on'))$('cross').hidden=true}).observe($('sheet'),{attributes:true,attributeFilter:['class']});
+
+$('btnZoomIn').onclick=()=>map.zoomIn(1);
+$('btnZoomOut').onclick=()=>map.zoomOut(1);
+/* ---------- plaatsnamen ---------- */
+function applyLabels(){$('btnLabels').setAttribute('aria-pressed',st.labels);if(st.labels)labelsLayer.addTo(map);else map.removeLayer(labelsLayer);save()}
+$('btnLabels').onclick=()=>{st.labels=!st.labels;applyLabels();toast(st.labels?'Plaatsnamen en wegen van nu staan aan.':'Plaatsnamen uit.',null,null,1800)};
+
+/* ---------- GPS ---------- */
+let me=null,acc=null,tracking=false,follow=false;
+const meIcon=L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[20,20],iconAnchor:[10,10]});
+function gpsUI(){$('btnGps').setAttribute('aria-pressed',tracking);$('btnGps').classList.toggle('busy',tracking&&!me)}
+$('btnGps').onclick=()=>{
+  if(!('geolocation' in navigator)){toast('Deze browser geeft geen locatie door.');return}
+  if(tracking&&me&&!follow){follow=true;map.flyTo(me.getLatLng(),Math.max(map.getZoom(),16),{duration:.8});return}
+  if(tracking){map.stopLocate();tracking=false;follow=false;if(me){map.removeLayer(me);map.removeLayer(acc);me=acc=null}gpsUI();return}
+  tracking=true;follow=true;gpsUI();map.locate({watch:true,enableHighAccuracy:true,maximumAge:5000,timeout:20000,setView:false});
+};
+map.on('locationfound',e=>{
+  if(!me){me=L.marker(e.latlng,{icon:meIcon,interactive:false,zIndexOffset:1000}).addTo(map);acc=L.circle(e.latlng,{radius:e.accuracy,color:'#1a73e8',weight:1,fillOpacity:.12,interactive:false}).addTo(map)}
+  else{me.setLatLng(e.latlng);acc.setLatLng(e.latlng).setRadius(e.accuracy)}
+  if(follow)map.setView(e.latlng,Math.max(map.getZoom(),16),{animate:true});
+  gpsUI();
+});
+map.on('dragstart',()=>{follow=false});
+map.on('locationerror',e=>{tracking=false;follow=false;gpsUI();
+  toast(e.code===1?'Locatie geweigerd. Zet het aan via Instellingen › Privacy › Locatievoorzieningen › Safari-websites.':'Geen GPS-signaal gevonden. Probeer het buiten nog eens.',null,null,7000)});
+
+/* ---------- uitleg ---------- */
+$('btnInfo').onclick=()=>openSheet(
+  '<h2>Kaarten</h2>'+
+  '<p>Leg twee kaarten over elkaar en zie wat er veranderd is: spoorlijnen en haltes die verdwenen zijn, akkers die nu bos zijn, oude paden en boerderijtjes. Werkt in België, Luxemburg, Noord-Frankrijk en Noordrijn-Westfalen.</p>'+
+  '<h3>Zo werkt het</h3><p><b>Schuif</b>: sleep het oranje rondje opzij. <b>Vervaag</b>: de bovenste kaart wordt doorzichtig. Tik op een kaartnaam onderin om te wisselen. Tik ergens op de kaart voor het rasterpunt van 1943, de GPS-coördinaten en een route erheen in Google Maps. Met + en − zoom je in en uit.</p>'+
+  '<h3>Welke kaart waar</h3><table class="cov"><tr><th></th><th>BE</th><th>LU</th><th>N-FR</th><th>NRW</th></tr>'+
+  '<tr><td>Legerkaart 1943</td><td>bijna alles¹</td><td>zuiden</td><td>tot Reims</td><td>—</td></tr>'+
+  '<tr><td>Kaart ±1940</td><td>1939</td><td>—</td><td>±1950</td><td>1936–45</td></tr>'+
+  '<tr><td>Luchtfoto 1950–71</td><td>1971</td><td>1967</td><td>1950–65</td><td>—</td></tr>'+
+  '<tr><td>Nu · luchtfoto</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>'+
+  '<tr><td>LiDAR</td><td>✓</td><td>✓²</td><td>✓</td><td>✓</td></tr></table>'+
+  '<p class="muted">¹ De bladen Sint-Hubert, Houffalize, Wiltz en Hasselt ontbreken. ² In Luxemburg als gekleurde hoogtekaart.</p>'+
+  '<h3>Nauwkeurigheid</h3><p>De legerkaarten zijn met hun eigen kilometerraster op de juiste plek gelegd en nagemeten tegen kaarten uit 1939 en 1950. Elk blad heeft daarna nog een eigen correctie gekregen. Meestal klopt het op 10 à 20 meter; in Brussel, Luik, Luxemburg, Maastricht en een paar andere bladen kon dat niet gemeten worden en kan het tot zo’n 50 à 100 meter afwijken.</p>'+
+  '<h3>Bronnen</h3><p class="muted">Legerkaarten: Army Map Service / War Office, GSGS 4040, Princeton University Library. België: NGI (Cartesius 1939, CartoWeb), Service public de Wallonie, Digitaal Vlaanderen. Frankrijk: IGN (SCAN 50 1950, BD ORTHO, LiDAR HD). Luxemburg: Administration du cadastre et de la topographie. Duitsland: Geobasis NRW. Frankrijk ook IGN Plan IGN. Kaart en plaatsnamen elders: Esri (World Topographic Map, World Boundaries and Places).</p>'+
+  '<div class="warn"><b>Veiligheid:</b> in de grond ligt nog altijd munitie. Raak granaten, patronen en ontstekers niet aan, markeer de plek en bel de politie (112). In België haalt de DOVO het op, in Frankrijk de déminage.</div>'+
+  '<h3>Op je beginscherm</h3><p>Tik in Safari op het deelicoon en kies <b>Zet op beginscherm</b>.</p>'+
+  '<p class="muted">Alle kaarten worden live geladen; je hebt dus bereik nodig.</p>');
+
+/* ---------- start ---------- */
+(window.REG_DATA?Promise.resolve(window.REG_DATA):fetch('regions.json').then(r=>r.json())).then(raw=>{prepRegions(raw);start()}).catch(()=>{toast('Kon de landsgrenzen niet laden.');start()});
+(window.BLADEN_DATA?Promise.resolve(window.BLADEN_DATA):fetch('bladen1943.json').then(r=>r.json())).then(b=>{BLADEN=b;b.forEach(x=>L.polygon(x.c,{color:'#e07a2c',weight:1.5,dashArray:'6 6',fill:false,interactive:false}).addTo(frames))}).catch(()=>{});
+function start(){
+  if(location.protocol==='file:')toast('Je opent de app als los bestand. Zet de map eerst online (zie LEESMIJ.txt), anders werken de legerkaart en GPS niet.',null,null,12000);
+  setLayers();applyMode();applyLabels();updateReadout();
+  try{if(!localStorage.getItem(KEY+'.seen')){toast('Sleep het oranje rondje om de kaarten te vergelijken.',null,null,5000);localStorage.setItem(KEY+'.seen','1')}}catch(e){}
+}
+window.addEventListener('resize',()=>{map.invalidateSize();clip()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+}
+</script>
+</body>
+</html>
